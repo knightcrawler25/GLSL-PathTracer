@@ -22,6 +22,7 @@
  * SOFTWARE.
  */
 
+#include <cstddef>
 #include <math.h>
 #include <memory.h>
 #include <stdio.h>
@@ -38,26 +39,30 @@ namespace GLSLPT
     // https://pbr-book.org/3ed-2018/Light_Transport_I_Surface_Reflection/Sampling_Light_Sources#InfiniteAreaLights
     void EnvironmentMap::BuildCDF()
     {
-        // Gather weights for CDF
-        float* weights = new float[width * height];
-        for (int v = 0; v < height; v++)
+        if (img == nullptr || width <= 0 || height <= 0)
         {
-            for (int u = 0; u < width; u++)
-            {
-                int imgIdx = v * width * 3 + u * 3;
-                weights[u + v * width] = Luminance(img[imgIdx + 0], img[imgIdx + 1], img[imgIdx + 2]);
-            }
+            delete[] cdf;
+            cdf = nullptr;
+            totalSum = 0.0f;
+            return;
         }
 
-        // Build CDF
-        cdf = new float[width * height];
-        cdf[0] = weights[0];
-        for (int i = 1; i < width * height; i++)
-            cdf[i] = cdf[i - 1] + weights[i];
+        const size_t numPixels = static_cast<size_t>(width) * static_cast<size_t>(height);
 
-        totalSum = cdf[width * height - 1];
+        // Compute Rec.709 luminance and prefix sum in a single pass without a temporary weights array
+        delete[] cdf;
+        cdf = new float[numPixels];
 
-        delete[] weights;
+        float sum = Luminance(img[0], img[1], img[2]);
+        cdf[0] = sum;
+        for (size_t i = 1; i < numPixels; i++)
+        {
+            const size_t imgIdx = i * 3;
+            sum += Luminance(img[imgIdx + 0], img[imgIdx + 1], img[imgIdx + 2]);
+            cdf[i] = sum;
+        }
+
+        totalSum = sum;
     }
 
     bool EnvironmentMap::LoadMap(const std::string& filename)
